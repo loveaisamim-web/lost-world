@@ -1,0 +1,89 @@
+# LOST WORLD — Phase 3 Android DEBUG APK build
+#
+# Why this approach:
+# - barichello/godot-ci:4.5 is a maintained Docker image that already
+#   contains the Godot 4.5 editor AND the 4.5 export templates, so the
+#   workflow needs no manual Godot/template downloads and no version
+#   drift between the editor used here and the one the project was
+#   built/tested with (Godot 4.5.stable).
+# - The Android export preset in export_presets.cfg has
+#   gradle_build/use_gradle_build=false, so the export uses the
+#   prebuilt android_debug.apk template directly — no Gradle build.
+#   The image still provides the JDK + Android SDK + debug keystore
+#   that Godot 4.5 requires even for template exports (apksigner),
+#   already wired into its editor settings.
+# - project.godot sets rendering/textures/vram_compression/
+#   import_etc2_astc=true: Godot 4.5 refuses an Android export on a
+#   Linux host unless ETC2/ASTC texture import is enabled.
+# - Every push to main builds a fresh DEBUG APK and publishes it to
+#   GitHub Releases under a unique tag (v1.0-phase1-<run number>),
+#   so the APK can be downloaded and installed straight from the
+#   Releases page on the phone. No signing: debug APK installs
+#   directly on Android (allow "Install unknown apps" if asked).
+#
+# Trigger: push to main. Runs only from this repo.
+
+name: Android APK (Phase 3)
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.5
+
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      # godot-ci stores the editor settings (Java/Android SDK paths,
+      # debug keystore) and the export templates under /root; in a
+      # GitHub container job HOME is /github/home, so move them into
+      # place first (same Setup step as the official godot-ci example).
+      - name: Set up Godot editor settings + export templates
+        run: |
+          mkdir -v -p ~/.local/share/godot/export_templates/
+          mkdir -v -p ~/.config/
+          mv /root/.config/godot ~/.config/godot
+          mv /root/.local/share/godot/export_templates/4.5.stable ~/.local/share/godot/export_templates/4.5.stable
+
+      - name: Import project (headless)
+        run: godot --headless --import
+
+      - name: Export Android DEBUG APK
+        run: |
+          mkdir -p build
+          godot --headless --export-debug "Android" build/lost-world-debug.apk
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lost-world-phase3-debug-apk
+          path: build/lost-world-debug.apk
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.2-phase3-${{ github.run_number }}
+          name: LOST WORLD Phase 3 — DEBUG APK (build ${{ github.run_number }})
+          body: |
+            LOST WORLD Phase 3 — Android DEBUG APK.
+
+            Install: download lost-world-debug.apk on your phone and open it
+            to install (allow "Install unknown apps" if Android asks).
+
+            Phase 3 adds: survival (hunger/thirst drain, starvation damage,
+            stamina, temperature, eat/drink), combat (ATTACK + DODGE buttons,
+            sword/hatchet damage, cooldown, slash + damage numbers, hurt
+            frames), enemies (3 boars, wolf pack of 3, 2 skeletons — patrol,
+            chase, pack call, circling, flee at low HP), XP/levels, death +
+            respawn at the beach, Wooden Sword + Wooden Shield crafting.
+            No NPCs, dialogue, quests or story cinematics yet — Phase 4.
+            Sprites are placeholders, not final art.
+          files: build/lost-world-debug.apk

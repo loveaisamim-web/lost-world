@@ -1,0 +1,14 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/recipe_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "fishing_rod"
+display_name = "Fishing Rod"
+description = "For fishing (fishing itself comes in a later phase)."
+result_id = "fishing_rod"
+ingredients = {
+	"wood": 2,
+	"fiber": 2,
+}

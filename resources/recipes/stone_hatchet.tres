@@ -1,0 +1,14 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/recipe_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "stone_hatchet"
+display_name = "Stone Hatchet"
+description = "A stronger hatchet. Chops trees in 2 hits. Attack 18."
+result_id = "stone_hatchet"
+ingredients = {
+	"wood": 3,
+	"stone": 3,
+}

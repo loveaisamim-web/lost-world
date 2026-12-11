@@ -1,0 +1,14 @@
+[gd_resource type="Resource" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/items/icon_fishing_rod.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "fishing_rod"
+display_name = "Fishing Rod"
+description = "A rod for catching fish. Fishing comes in a later phase."
+icon = ExtResource("2")
+max_stack = 99
+kind = "tool"
+attack = 0
