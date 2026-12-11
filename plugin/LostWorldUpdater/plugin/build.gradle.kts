@@ -47,6 +47,12 @@ val copyReleaseAARToAddons by tasks.registering(Copy::class) {
     into("../../addons/$pluginName/bin/release")
 }
 
-tasks.named("assembleRelease").configure {
-    finalizedBy(copyReleaseAARToAddons)
+// FIX 2026-12-11: assembleRelease does NOT exist yet at configuration
+// time - the Android plugin creates variant tasks only after evaluation.
+// Looking it up directly fails with "Task with name 'assembleRelease'
+// not found in project ':plugin'". Defer the lookup until afterEvaluate.
+afterEvaluate {
+    tasks.named("assembleRelease").configure {
+        finalizedBy(copyReleaseAARToAddons)
+    }
 }
