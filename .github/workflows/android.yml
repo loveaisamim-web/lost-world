@@ -70,14 +70,37 @@ jobs:
           keytool -list -keystore release.keystore -storepass "${{ secrets.KEYSTORE_PASSWORD }}" -alias "${{ secrets.KEY_ALIAS }}" | grep -E "Alias name|SHA1|SHA256" || true
           echo "Keystore restored (fingerprints above — compare with KEYSTORE_CREDENTIALS.txt)."
 
-      # --- 3. Set up Godot editor settings + export templates
-      # (same Setup step as the official godot-ci example).
+      # --- 3. Set up Godot editor settings + export templates.
+      # barichello/godot-ci ships the 4.5 export templates under /root,
+      # but GitHub Actions runs the container with HOME=/github/home,
+      # so Godot looks for them under $HOME instead. Copy (never move)
+      # them into place, and prove android_source.zip is really there:
+      # without it Godot cannot install the Android build template and
+      # the export fails with "Android build template not installed".
+      # If the image ever stops shipping them, download them instead.
       - name: Set up Godot editor settings + export templates
         run: |
-          mkdir -v -p ~/.local/share/godot/export_templates/
-          mkdir -v -p ~/.config/
-          mv /root/.config/godot ~/.config/godot
-          mv /root/.local/share/godot/export_templates/4.5.stable ~/.local/share/godot/export_templates/4.5.stable
+          set -e
+          mkdir -p ~/.local/share/godot/export_templates/4.5.stable ~/.config/godot
+          if [ -d /root/.config/godot ]; then
+            cp -a /root/.config/godot/. ~/.config/godot/ || true
+          fi
+          TEMPLATE_SRC=""
+          for d in /root/.local/share/godot/export_templates/4.5.stable "$HOME/.local/share/godot/export_templates/4.5.stable"; do
+            if [ -f "$d/android_source.zip" ]; then TEMPLATE_SRC="$d"; break; fi
+          done
+          if [ -z "$TEMPLATE_SRC" ]; then
+            echo "Export templates not in the image — downloading Godot 4.5 templates..."
+            cd /tmp
+            wget -q https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_export_templates.tpz -O templates.tpz
+            unzip -q -o templates.tpz
+            TEMPLATE_SRC="/tmp/templates"
+          fi
+          if [ "$TEMPLATE_SRC" != "$HOME/.local/share/godot/export_templates/4.5.stable" ]; then
+            cp -a "$TEMPLATE_SRC/." ~/.local/share/godot/export_templates/4.5.stable/
+          fi
+          test -f ~/.local/share/godot/export_templates/4.5.stable/android_source.zip || { echo "ERROR: android_source.zip still missing from export templates."; exit 1; }
+          echo "Export templates OK: android_source.zip present."
 
       # --- 4. Build the LostWorldUpdater plugin AAR from source.
       # The AAR is what carries the install code into the APK.
@@ -108,13 +131,22 @@ jobs:
       # Keystore path/user/password come from the secrets via Godot's
       # documented environment-variable overrides. Godot requires the
       # keystore password and the key password to be the same value.
+      # --install-android-build-template is REQUIRED in the same
+      # command as --export-release: the repo deliberately does NOT
+      # commit android/build (its two template .aar files are ~100 MB
+      # each, over GitHub's 100 MB file limit, so they can never be
+      # pushed). The flag unpacks android/build from android_source.zip
+      # in the export templates AND writes android/.build_version,
+      # which a manual unzip would miss. Without it the export fails
+      # with "Android build template not installed in the project."
       - name: Export Android RELEASE APK (Gradle, signed)
         run: |
           mkdir -p build
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$GITHUB_WORKSPACE/release.keystore"
           export GODOT_ANDROID_KEYSTORE_RELEASE_USER="${{ secrets.KEY_ALIAS }}"
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${{ secrets.KEYSTORE_PASSWORD }}"
-          godot --headless --export-release "Android" build/lost-world-release.apk
+          godot --headless --install-android-build-template --export-release "Android" build/lost-world-release.apk
+          test -f android/.build_version && echo "Android build template installed (version: $(cat android/.build_version))"
 
       # --- 6. Prove the APK is signed with the STABLE keystore.
       # Expected SHA-256 certificate fingerprint of lostworld-release.keystore
