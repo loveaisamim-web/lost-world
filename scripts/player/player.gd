@@ -31,6 +31,8 @@ var inventory: Inventory = null
 var crafting: Crafting = null
 # Phase 3 system.
 var survival: Survival = null
+# Phase 4 system.
+var quests: QuestManager = null
 # Total gathered per item id, ever (drives the mission display; crafting
 # consuming items does not reduce these counts).
 var gathered: Dictionary = {}
@@ -65,6 +67,11 @@ func _ready() -> void:
 	add_child(survival)
 	survival.setup(inventory)
 	survival.died.connect(_on_died)
+	quests = QuestManager.new()
+	add_child(quests)
+	quests.setup(self)
+	crafting.set_quests(quests)
+	quests.quest_completed.connect(_on_quest_completed)
 	inventory.changed.connect(_update_defense)
 	if spawn_point == Vector2.ZERO:
 		spawn_point = global_position
@@ -276,9 +283,41 @@ func add_xp(amount: int) -> void:
 		survival.add_xp(amount)
 
 
+func register_kill(kind: String) -> void:
+	if quests != null:
+		quests.register_kill(kind)
+
+
+func _on_quest_completed(quest_id: String) -> void:
+	var q: QuestData = quests.get_quest(quest_id)
+	var ft := FloatingText.new()
+	ft.text = "Quest complete: %s!" % (q.display_name if q != null else quest_id)
+	ft.position = global_position + Vector2(-70, -44)
+	get_parent().add_child(ft)
+
+
+## Camera & World Visibility: the player now lives under the Obstacles
+## Y-sort layer, so get_parent() is Obstacles, not the ForestMap.
+## Climb ancestors to find the map (the node that owns reset_enemies).
+func _map() -> Node:
+	var n: Node = get_parent()
+	while n != null and not n.has_method("reset_enemies"):
+		n = n.get_parent()
+	return n
+
+
+func _hud():
+	var map = _map()
+	if map == null:
+		return null
+	return map.get_node_or_null("HUD")
+
+
 ## Record gathered items (called by resource nodes and pickups).
 func record_gathered(item_id: String, amount: int = 1) -> void:
 	gathered[item_id] = int(gathered.get(item_id, 0)) + amount
+	if quests != null:
+		quests.check_now()
 
 
 func gathered_count(item_id: String) -> int:
@@ -300,7 +339,7 @@ func eat_item(item_id: String) -> bool:
 
 ## True when a river water cell is within drinking reach.
 func _near_water() -> bool:
-	var map = get_parent()
+	var map = _map()
 	if map == null or not ("water_cells" in map):
 		return false
 	for cell in map.water_cells:
@@ -310,12 +349,43 @@ func _near_water() -> bool:
 	return false
 
 
-## Interact: gather one hit from the nearest active resource node in
-## range; if none is near but the river is, drink (+30 thirst).
-## Returns true if something happened. E key, GATHER button, tests.
+## Interact priority (Phase 4): talk to an NPC first, then a world
+## interactable (crate / relic), then gather a resource node, then drink
+## from the river. Returns true if something happened. E key, GATHER
+## button, tests.
 func try_interact() -> bool:
-	var best: ResourceNode = null
+	# 1. NPCs.
+	var best_npc: NPC = null
 	var best_d := INTERACT_RANGE
+	for node in get_tree().get_nodes_in_group("npcs"):
+		var n := node as NPC
+		if n == null:
+			continue
+		var d: float = global_position.distance_to(n.global_position)
+		if d < best_d:
+			best_d = d
+			best_npc = n
+	if best_npc != null:
+		var hud = _hud()
+		if hud != null and hud.has_method("open_dialogue"):
+			hud.open_dialogue(best_npc)
+			return true
+	# 2. World interactables (crate / relic).
+	var best_i: Interactable = null
+	best_d = INTERACT_RANGE
+	for node in get_tree().get_nodes_in_group("interactables"):
+		var it := node as Interactable
+		if it == null or it.collected:
+			continue
+		var d: float = global_position.distance_to(it.global_position)
+		if d < best_d:
+			best_d = d
+			best_i = it
+	if best_i != null:
+		return best_i.interact(self)
+	# 3. Resource nodes.
+	var best: ResourceNode = null
+	best_d = INTERACT_RANGE
 	for node in get_tree().get_nodes_in_group("resource_nodes"):
 		var n := node as ResourceNode
 		if n == null or not n.active:
@@ -353,6 +423,6 @@ func _respawn() -> void:
 	survival.respawn()
 	_hurt_left = 0.0
 	sprite.modulate = Color.WHITE
-	var map = get_parent()
+	var map = _map()
 	if map != null and map.has_method("reset_enemies"):
 		map.reset_enemies()

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "sq01"
+display_name = "Bram's Lost Crate"
+description = "Bram lost a crate somewhere in the forest. Find it and bring word back to him."
+objectives = [
+	{ "type": "find", "target": "crate" },
+	{ "type": "talk", "npc": "bram" },
+]
+rewards = { "gold": 50, "xp": 25 }
+prerequisites = []
+auto_start = false

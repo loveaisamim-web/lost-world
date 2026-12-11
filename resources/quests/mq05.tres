@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "mq05"
+display_name = "The First Relic"
+description = "Find the Sun Relic in the Old Ruin. Two skeleton guardians stand watch."
+objectives = [
+	{ "type": "kill", "kind": "skeleton", "count": 2 },
+	{ "type": "collect", "item": "sun_relic" },
+]
+rewards = { "xp": 150 }
+prerequisites = ["mq04"]
+auto_start = false

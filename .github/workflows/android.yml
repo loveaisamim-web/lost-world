@@ -1,29 +1,31 @@
-# LOST WORLD — Phase 3 Android DEBUG APK build
+# LOST WORLD — v1.5 In-App Update RELEASE APK build (signed)
 #
-# Why this approach:
-# - barichello/godot-ci:4.5 is a maintained Docker image that already
-#   contains the Godot 4.5 editor AND the 4.5 export templates, so the
-#   workflow needs no manual Godot/template downloads and no version
-#   drift between the editor used here and the one the project was
-#   built/tested with (Godot 4.5.stable).
-# - The Android export preset in export_presets.cfg has
-#   gradle_build/use_gradle_build=false, so the export uses the
-#   prebuilt android_debug.apk template directly — no Gradle build.
-#   The image still provides the JDK + Android SDK + debug keystore
-#   that Godot 4.5 requires even for template exports (apksigner),
-#   already wired into its editor settings.
-# - project.godot sets rendering/textures/vram_compression/
-#   import_etc2_astc=true: Godot 4.5 refuses an Android export on a
-#   Linux host unless ETC2/ASTC texture import is enabled.
-# - Every push to main builds a fresh DEBUG APK and publishes it to
-#   GitHub Releases under a unique tag (v1.0-phase1-<run number>),
-#   so the APK can be downloaded and installed straight from the
-#   Releases page on the phone. No signing: debug APK installs
-#   directly on Android (allow "Install unknown apps" if asked).
+# What changed vs v1.4 (and why):
+# - RELEASE build, not DEBUG: the APK is signed with the ONE stable
+#   release keystore (lostworld-release.keystore, alias "lostworld").
+#   An update ONLY installs over the old game when the new APK has the
+#   SAME package name + SAME signing key + HIGHER version code. The old
+#   debug builds were signed with a CI-generated debug key, so they
+#   could NEVER be updated in place — Android would refuse with
+#   INSTALL_FAILED_UPDATE_INCOMPATIBLE. This build fixes that forever,
+#   but only if the same keystore is used for every future release.
+# - The keystore itself is NEVER in this repo. It arrives as four GitHub
+#   Secrets (see KEYSTORE_SETUP.md in the workspace, NOT in this repo):
+#   ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD.
+#   If any secret is missing, this workflow FAILS LOUDLY on purpose —
+#   it never silently falls back to a debug/unsigned build.
+# - Gradle build is ON: the LostWorldUpdater Android plugin (v2) only
+#   works with a Gradle build. The plugin .aar is built from
+#   plugin/LostWorldUpdater in this job and copied into addons/.
+# - The release body starts with machine-readable lines the in-game
+#   updater parses: "VERSION_CODE: 6" and "VERSION_NAME: 1.5".
+#   Do not remove or reword those two lines.
+# - After export, apksigner verifies the APK really carries the stable
+#   keystore's certificate (SHA-256 fingerprint check). Mismatch = fail.
 #
 # Trigger: push to main. Runs only from this repo.
 
-name: Android APK (Phase 3)
+name: Android APK (In-App Update v1.5)
 
 on:
   push:
@@ -42,10 +44,34 @@ jobs:
       - name: Check out repo
         uses: actions/checkout@v4
 
-      # godot-ci stores the editor settings (Java/Android SDK paths,
-      # debug keystore) and the export templates under /root; in a
-      # GitHub container job HOME is /github/home, so move them into
-      # place first (same Setup step as the official godot-ci example).
+      # --- 1. Signing secrets MUST exist. Fail loudly if any is missing.
+      # (Referencing a missing secret yields an empty string; the check
+      # below turns that into a hard failure with a readable message.)
+      - name: Check signing secrets are set
+        run: |
+          missing=""
+          [ -z "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ] && missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -z "${{ secrets.KEYSTORE_PASSWORD }}" ] && missing="$missing KEYSTORE_PASSWORD"
+          [ -z "${{ secrets.KEY_ALIAS }}" ] && missing="$missing KEY_ALIAS"
+          [ -z "${{ secrets.KEY_PASSWORD }}" ] && missing="$missing KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "ERROR: missing GitHub Secrets:$missing"
+            echo "Set them in the repo: Settings > Secrets and variables > Actions."
+            echo "See KEYSTORE_SETUP.md (delivered with the v1.5 files, not in this repo)."
+            echo "The build stops here on purpose — a debug/unsigned APK could never be updated in place."
+            exit 1
+          fi
+          echo "All four signing secrets are set."
+
+      # --- 2. Restore the stable release keystore from its secret.
+      - name: Restore release keystore
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          keytool -list -keystore release.keystore -storepass "${{ secrets.KEYSTORE_PASSWORD }}" -alias "${{ secrets.KEY_ALIAS }}" | grep -E "Alias name|SHA1|SHA256" || true
+          echo "Keystore restored (fingerprints above — compare with KEYSTORE_CREDENTIALS.txt)."
+
+      # --- 3. Set up Godot editor settings + export templates
+      # (same Setup step as the official godot-ci example).
       - name: Set up Godot editor settings + export templates
         run: |
           mkdir -v -p ~/.local/share/godot/export_templates/
@@ -53,37 +79,105 @@ jobs:
           mv /root/.config/godot ~/.config/godot
           mv /root/.local/share/godot/export_templates/4.5.stable ~/.local/share/godot/export_templates/4.5.stable
 
+      # --- 4. Build the LostWorldUpdater plugin AAR from source.
+      # The AAR is what carries the install code into the APK.
+      - name: Build LostWorldUpdater plugin AAR
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_DIR" ]; then
+            for d in /opt/android-sdk /usr/lib/android-sdk "$HOME/Android/Sdk"; do
+              if [ -d "$d" ]; then SDK_DIR="$d"; break; fi
+            done
+          fi
+          if [ -z "$SDK_DIR" ] || [ ! -d "$SDK_DIR" ]; then
+            echo "ERROR: Android SDK not found (ANDROID_HOME is empty and no SDK in the usual places)."
+            exit 1
+          fi
+          echo "sdk.dir=$SDK_DIR" > plugin/LostWorldUpdater/local.properties
+          echo "Android SDK: $SDK_DIR"
+          cd plugin/LostWorldUpdater
+          chmod +x gradlew
+          ./gradlew :plugin:assembleRelease --no-daemon
+          ls -l ../../addons/LostWorldUpdater/bin/release/
+          cd ../..
+
       - name: Import project (headless)
         run: godot --headless --import
 
-      - name: Export Android DEBUG APK
+      # --- 5. Export the SIGNED RELEASE APK with Gradle.
+      # Keystore path/user/password come from the secrets via Godot's
+      # documented environment-variable overrides. Godot requires the
+      # keystore password and the key password to be the same value.
+      - name: Export Android RELEASE APK (Gradle, signed)
         run: |
           mkdir -p build
-          godot --headless --export-debug "Android" build/lost-world-debug.apk
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$GITHUB_WORKSPACE/release.keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER="${{ secrets.KEY_ALIAS }}"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${{ secrets.KEYSTORE_PASSWORD }}"
+          godot --headless --export-release "Android" build/lost-world-release.apk
+
+      # --- 6. Prove the APK is signed with the STABLE keystore.
+      # Expected SHA-256 certificate fingerprint of lostworld-release.keystore
+      # (alias "lostworld", created 2026-12-11, valid to 2054-04-28).
+      - name: Verify APK signature (stable keystore)
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_DIR" ]; then
+            for d in /opt/android-sdk /usr/lib/android-sdk "$HOME/Android/Sdk"; do
+              if [ -d "$d" ]; then SDK_DIR="$d"; break; fi
+            done
+          fi
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "ERROR: apksigner not found in $SDK_DIR/build-tools."
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs build/lost-world-release.apk | tee /tmp/apksigner.txt
+          grep -qi "97107f3101ff24321849b460f91a814eba0247ae0e79aec71e2be0deae0e8db8" /tmp/apksigner.txt || {
+            echo "ERROR: APK is NOT signed with the stable release keystore (SHA-256 fingerprint mismatch)."
+            echo "The in-app updater could not update over the old install. Failing the build on purpose."
+            exit 1
+          }
+          echo "Signature OK: APK is signed with the stable release keystore."
 
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lost-world-phase3-debug-apk
-          path: build/lost-world-debug.apk
+          name: lost-world-release-apk
+          path: build/lost-world-release.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2-phase3-${{ github.run_number }}
-          name: LOST WORLD Phase 3 — DEBUG APK (build ${{ github.run_number }})
+          tag_name: v1.5-update-${{ github.run_number }}
+          name: LOST WORLD v1.5 In-App Update — RELEASE APK (build ${{ github.run_number }})
           body: |
-            LOST WORLD Phase 3 — Android DEBUG APK.
+            VERSION_CODE: 6
+            VERSION_NAME: 1.5
 
-            Install: download lost-world-debug.apk on your phone and open it
+            LOST WORLD v1.5 — In-App Update (RELEASE APK, signed with the stable release keystore).
+
+            Install: download lost-world-release.apk on your phone and open it
             to install (allow "Install unknown apps" if Android asks).
+            IMPORTANT — first v1.5 install only: uninstall the old
+            DEBUG-signed game first (the old debug key cannot update to
+            this release key), then install this APK. Every update AFTER
+            v1.5 installs in place over the previous one (same package +
+            same keystore + higher version code), keeping save data.
 
-            Phase 3 adds: survival (hunger/thirst drain, starvation damage,
-            stamina, temperature, eat/drink), combat (ATTACK + DODGE buttons,
-            sword/hatchet damage, cooldown, slash + damage numbers, hurt
-            frames), enemies (3 boars, wolf pack of 3, 2 skeletons — patrol,
-            chase, pack call, circling, flee at low HP), XP/levels, death +
-            respawn at the beach, Wooden Sword + Wooden Shield crafting.
-            No NPCs, dialogue, quests or story cinematics yet — Phase 4.
-            Sprites are placeholders, not final art.
-          files: build/lost-world-debug.apk
+            What is new in v1.5:
+            - In-app update: the game checks GitHub Releases on launch. When
+              a newer version exists, a notice appears INSIDE the game with
+              Update Now / Later. Update Now downloads the new APK inside
+              the game (progress bar), checks it, and opens Android's
+              installer — no browser. First update asks once for the
+              "Install unknown apps" permission; Android still shows its
+              Install screen once per update (its rule, not a bug).
+            - Settings has a manual "Check for Updates" button + status.
+            - Same game as v1.4 Camera: zoom 0.85, Y-sort, canopy fade,
+              denser jungle, Phases 1-4 intact (movement, gathering,
+              crafting, survival, combat, NPCs, dialogue, quests, opening
+              cinematic). MQ02/MQ03 need building (Phase 5) and stay unfinished.
+              No building, farming, dungeon, boss, save/load or weather yet.
+              Sprites are placeholders, not final art.
+          files: build/lost-world-release.apk

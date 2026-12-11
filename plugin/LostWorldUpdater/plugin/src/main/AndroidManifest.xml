@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Needed to trigger an APK install from inside the game.
+         Play Store policy note: this permission is for the sideloaded
+         GitHub APK route. Google Play forbids games self-updating via
+         this permission — if LOST WORLD is ever published on Play,
+         use the Play In-App Updates API instead. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- Godot v2 plugin registration. -->
+        <meta-data
+            android:name="org.godotengine.plugin.v2.${godotPluginName}"
+            android:value="${godotPluginPackageName}.LostWorldUpdaterPlugin" />
+
+        <!-- Shares the downloaded APK (user://updates/*.apk, i.e. the
+             app's internal files dir) with Android's installer, through
+             our own ApkFileProvider (no androidx dependency).
+             The ${applicationId} placeholder is resolved at app build
+             time, so the authority always matches this app. -->
+        <provider
+            android:name="org.lostworld.updater.ApkFileProvider"
+            android:authorities="${applicationId}.lostworld.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+
+</manifest>

@@ -11,6 +11,8 @@ var run_held := false
 
 var _player: Player = null
 var _inventory_ui: InventoryUI = null
+var _dialogue_ui: DialogueUI = null
+var _quest_journal_ui: QuestJournalUI = null
 var _badge_label: Label = null
 var _hotbar_slots: Array = []
 var _tool_label: Label = null
@@ -52,8 +54,14 @@ func _ready() -> void:
 	_build_fps_label()
 	_inventory_ui = InventoryUI.new()
 	add_child(_inventory_ui)
+	_dialogue_ui = DialogueUI.new()
+	add_child(_dialogue_ui)
+	_quest_journal_ui = QuestJournalUI.new()
+	add_child(_quest_journal_ui)
 	if _player != null and _player.inventory != null:
 		_inventory_ui.setup(_player.inventory, _player.crafting, _player)
+		_dialogue_ui.setup(_player)
+		_quest_journal_ui.setup(_player)
 		_player.inventory.changed.connect(_refresh_hotbar)
 		_player.inventory.changed.connect(_refresh_badge)
 	_refresh_hotbar()
@@ -66,8 +74,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if k.pressed and not k.echo:
 			if k.keycode == KEY_I:
 				toggle_inventory()
-			elif k.keycode == KEY_ESCAPE and _inventory_ui != null and _inventory_ui.is_open():
-				close_inventory()
+			elif k.keycode == KEY_Q:
+				toggle_quest_journal()
+			elif k.keycode == KEY_ESCAPE:
+				if _dialogue_ui != null and _dialogue_ui.is_open():
+					_dialogue_ui.close()
+				elif _quest_journal_ui != null and _quest_journal_ui.is_open():
+					_quest_journal_ui.close()
+				elif _inventory_ui != null and _inventory_ui.is_open():
+					close_inventory()
 
 
 func _process(_delta: float) -> void:
@@ -96,7 +111,8 @@ func _update_bars(p: Player) -> void:
 		_stamina_fill.size = Vector2(20, h)
 		_stamina_fill.position = Vector2(1244, 248 + (180.0 - h))
 	if _status_label != null:
-		_status_label.text = "Lv %d   XP %d/%d   |   Temp: %s" % [s.level, s.xp, s.xp_to_next, s.temperature_state()]
+		var gold: int = s.gold
+		_status_label.text = "Lv %d   XP %d/%d   Gold %d   |   Temp: %s" % [s.level, s.xp, s.xp_to_next, gold, s.temperature_state()]
 
 
 func _set_bar(fill: ColorRect, label: Label, full_w: float, frac: float, text: String) -> void:
@@ -236,6 +252,18 @@ func _build_minimap() -> void:
 # ---- Right-side buttons: BAG, GATHER, ATTACK ----
 
 func _build_action_buttons() -> void:
+	var quest := Button.new()
+	quest.name = "QuestButton"
+	quest.text = "QUEST"
+	quest.anchor_left = 1.0
+	quest.anchor_right = 1.0
+	quest.offset_left = -276.0
+	quest.offset_top = 16.0
+	quest.offset_right = -196.0
+	quest.offset_bottom = 66.0
+	quest.pressed.connect(open_quest_journal)
+	add_child(quest)
+
 	var bag := Button.new()
 	bag.name = "InventoryButton"
 	bag.text = "BAG"
@@ -440,6 +468,27 @@ func _build_fps_label() -> void:
 	_fps_label.position = Vector2(600, 12)
 	_fps_label.size = Vector2(100, 24)
 	add_child(_fps_label)
+
+
+# ---- Dialogue / Quest Journal ----
+
+func open_dialogue(npc: NPC) -> void:
+	if _dialogue_ui != null:
+		_dialogue_ui.open(npc)
+
+
+func open_quest_journal() -> void:
+	if _quest_journal_ui != null:
+		_quest_journal_ui.open()
+
+
+func toggle_quest_journal() -> void:
+	if _quest_journal_ui == null:
+		return
+	if _quest_journal_ui.is_open():
+		_quest_journal_ui.close()
+	else:
+		open_quest_journal()
 
 
 # ---- Inventory open / close ----

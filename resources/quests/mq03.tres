@@ -1,0 +1,15 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "mq03"
+display_name = "Shelter"
+description = "Build a Wooden Hut (20 Wood, 10 Stone). A roof makes the island home."
+objectives = [
+	{ "type": "build", "building": "hut" },
+]
+rewards = { "xp": 100 }
+prerequisites = ["mq02"]
+auto_start = false

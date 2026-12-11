@@ -35,6 +35,7 @@ var xp := 0
 var xp_to_next := 100
 var base_attack := 10
 var base_defense := 5
+var gold := 0  # Phase 4: trader currency (Bram, treasure, quest rewards).
 
 var _inventory: Inventory = null
 var _hunger_left := HUNGER_TICK

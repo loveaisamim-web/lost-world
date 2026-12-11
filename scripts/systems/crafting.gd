@@ -8,11 +8,26 @@ class_name Crafting
 var recipes: Array[RecipeData] = []
 
 var _inventory: Inventory = null
+var _quests: QuestManager = null
 
 
 func setup(inventory: Inventory) -> void:
 	_inventory = inventory
 	_load_recipes()
+
+
+## Quest-gated recipes (Health Potion needs SQ03) stay locked until the
+## quest completes. Wired by the player after the QuestManager exists.
+func set_quests(quests: QuestManager) -> void:
+	_quests = quests
+
+
+func is_locked(recipe: RecipeData) -> bool:
+	if recipe == null or recipe.locked_by == "":
+		return false
+	if _quests == null:
+		return true
+	return not _quests.is_complete(recipe.locked_by)
 
 
 func _load_recipes() -> void:
@@ -41,6 +56,8 @@ func get_recipe(recipe_id: String) -> RecipeData:
 
 func can_craft(recipe: RecipeData) -> bool:
 	if recipe == null or _inventory == null:
+		return false
+	if is_locked(recipe):
 		return false
 	if _inventory.get_def(recipe.result_id) == null:
 		return false

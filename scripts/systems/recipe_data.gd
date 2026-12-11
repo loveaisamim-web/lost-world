@@ -8,3 +8,6 @@ class_name RecipeData
 @export var description: String = ""
 @export var result_id: String = ""
 @export var ingredients: Dictionary = {}
+## Quest id that must be COMPLETED before this recipe unlocks
+## ("" = always available). Health Potion needs SQ03 Herbal Help.
+@export var locked_by: String = ""

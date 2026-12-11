@@ -48,9 +48,14 @@ func _find_fresh_node(kind: String) -> ResourceNode:
 	return null
 
 
+## Stand 22px from the node (was 40px): the map guarantees at least
+## 2 cells (64px) between any two nodes, so at 22px the intended node
+## is provably the nearest one for try_interact. At 40px the denser
+## Camera-update jungle (120 trees, 40 grass) put a grass node closer
+## than the target tree and gather_wood gathered fiber instead.
 func _teleport_near(node: ResourceNode) -> void:
 	var p = _player()
-	p.global_position = node.global_position + Vector2(-40, 10)
+	p.global_position = node.global_position + Vector2(-20, 10)
 	p.velocity = Vector2.ZERO
 	p.debug_input = Vector2.ZERO
 
@@ -73,8 +78,8 @@ func _on_physics_frame() -> void:
 				_record("nodes_spawned", ok, "nodes=%d %s" % [_map.resource_nodes.size(), str(counts)])
 				_record("inventory_starts_empty", p.inventory.total_count() == 0,
 					"total=%d" % p.inventory.total_count())
-				_record("crafting_recipes_loaded", p.crafting.recipes.size() == 7,
-					"%d recipes (5 Phase 2 + 2 Phase 3 weapons)" % p.crafting.recipes.size())
+				_record("crafting_recipes_loaded", p.crafting.recipes.size() == 8,
+					"%d recipes (5 Phase 2 + 2 Phase 3 weapons + 1 Phase 4 potion)" % p.crafting.recipes.size())
 				var tree := _find_fresh_node("tree")
 				_teleport_near(tree)
 				_phase = 1

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "sq03"
+display_name = "Herbal Help"
+description = "Bring 5 Mushrooms to Elder Nara. She will teach you a healing recipe."
+objectives = [
+	{ "type": "deliver", "item": "mushrooms", "count": 5, "npc": "nara" },
+]
+rewards = { "xp": 40, "item": "health_potion", "item_count": 2 }
+prerequisites = ["mq04"]
+auto_start = false

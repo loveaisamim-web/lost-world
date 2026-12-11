@@ -1,0 +1,18 @@
+[gd_resource type="Resource" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/items/icon_health_potion.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "health_potion"
+display_name = "Health Potion"
+description = "Restores 50 HP when used."
+icon = ExtResource("2")
+max_stack = 99
+kind = "resource"
+attack = 0
+defense = 0
+hunger_restore = 0
+thirst_restore = 0
+heal = 50

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "sq02"
+display_name = "Feed Pip"
+description = "The little forest creature Pip looks hungry. Give Pip 5 Berries."
+objectives = [
+	{ "type": "deliver", "item": "berries", "count": 5, "npc": "pip" },
+]
+rewards = { "xp": 25, "gold": 25 }
+prerequisites = []
+auto_start = false

@@ -249,6 +249,14 @@ func _refresh() -> void:
 	# Crafting rows: needs text + greyed-out state.
 	if _crafting != null:
 		for recipe in _crafting.recipes:
+			var need_label: Label = _craft_need_labels.get(recipe.id, null)
+			var btn: Button = _craft_buttons.get(recipe.id, null)
+			if _crafting.is_locked(recipe):
+				if need_label != null:
+					need_label.text = "Locked — finish 'Herbal Help' (Nara)"
+				if btn != null:
+					btn.disabled = true
+				continue
 			var need_parts: Array[String] = []
 			for item_id in recipe.ingredients:
 				var need: int = int(recipe.ingredients[item_id])
@@ -256,9 +264,7 @@ func _refresh() -> void:
 				var def: ItemData = _inventory.get_def(item_id)
 				var label: String = def.display_name if def != null else item_id
 				need_parts.append("%s %d/%d" % [label, have, need])
-			var need_label: Label = _craft_need_labels.get(recipe.id, null)
 			if need_label != null:
 				need_label.text = ", ".join(need_parts)
-			var btn: Button = _craft_buttons.get(recipe.id, null)
 			if btn != null:
 				btn.disabled = not _crafting.can_craft(recipe)

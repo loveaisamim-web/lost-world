@@ -40,6 +40,17 @@ var _leaf_tex: Texture2D = preload("res://assets/sprites/leaf.png")
 func _ready() -> void:
 	add_to_group("resource_nodes")
 	_apply_kind()
+	# Camera & World Visibility: soft ground shadow under tall objects
+	# (trees, rocks) so they read as standing IN the jungle, not pasted
+	# on it. Drawn first, under the sprite.
+	if kind == "tree" or kind == "rock":
+		var sh := Sprite2D.new()
+		sh.name = "Shadow"
+		sh.texture = load("res://assets/sprites/shadow.png")
+		sh.position = Vector2(0, 16) if kind == "tree" else Vector2(0, 10)
+		sh.scale = Vector2(1.3, 1.0) if kind == "tree" else Vector2(1.0, 0.8)
+		add_child(sh)
+		move_child(sh, 0)
 
 
 func setup(p_kind: String) -> void:

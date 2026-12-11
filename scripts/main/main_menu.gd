@@ -12,6 +12,13 @@ extends Control
 var _clouds: Array[TextureRect] = []
 var _cloud_speeds: Array[float] = []
 var _cloud_tex: Texture2D = preload("res://assets/sprites/cloud.png")
+# In-app update (2026-12-11): checks GitHub Releases on launch, downloads
+# the new APK inside the game, and hands it to Android's installer.
+# No browser is ever opened. See scripts/systems/app_updater.gd.
+var _updater: AppUpdater = null
+var _popup: UpdatePopup = null
+var _manual_check: bool = false
+var _update_status: Label = null
 
 @onready var vbox: VBoxContainer = $VBox
 @onready var settings_panel: PanelContainer = $SettingsPanel
@@ -25,6 +32,39 @@ func _ready() -> void:
 	_spawn_clouds()
 	_build_settings_panel()
 	_build_credits_panel()
+	_updater = AppUpdater.new()
+	add_child(_updater)
+	_popup = UpdatePopup.new()
+	add_child(_popup)
+	_popup.setup(_updater)
+	_updater.check_completed.connect(_on_update_check_completed)
+	# Auto-check once per launch. Silent when up to date / offline:
+	# the popup only appears when a real update is found.
+	_updater.check_for_updates()
+
+
+func _on_update_check_completed(available: bool, info: Dictionary) -> void:
+	var was_manual: bool = _manual_check
+	_manual_check = false
+	if available:
+		var code: int = int(info.get("version_code", -1))
+		if code >= 0 and code == _updater.dismissed_code:
+			if _update_status != null:
+				_update_status.text = "Update v%s available (dismissed this session)." % str(info.get("version_name", "?"))
+			return
+		if _update_status != null:
+			_update_status.text = "Update available: v%s." % str(info.get("version_name", "?"))
+		_popup.show_available(info)
+	elif info.has("error"):
+		if _update_status != null:
+			_update_status.text = "Update check failed."
+		if was_manual:
+			_popup.show_check_error(str(info["error"]))
+	else:
+		if _update_status != null:
+			_update_status.text = "You are up to date (v%s)." % AppVersion.VERSION_NAME
+		if was_manual:
+			_popup.show_up_to_date()
 
 
 func _spawn_clouds() -> void:
@@ -51,6 +91,8 @@ func _process(delta: float) -> void:
 
 
 func _on_new_game_pressed() -> void:
+	# Phase 4: New Game opens with the shipwreck stand-up scene.
+	GameSettings.play_shipwreck_intro = true
 	get_tree().change_scene_to_file("res://scenes/world/forest_map.tscn")
 
 
@@ -119,8 +161,8 @@ func _build_settings_panel() -> void:
 	zoom_row.add_child(zoom_value)
 	v.add_child(zoom_row)
 	var zoom := HSlider.new()
-	zoom.min_value = 1.0
-	zoom.max_value = 1.5
+	zoom.min_value = GameSettings.CAMERA_ZOOM_MIN
+	zoom.max_value = GameSettings.CAMERA_ZOOM_MAX
 	zoom.step = 0.05
 	zoom.value = GameSettings.camera_zoom
 	zoom.custom_minimum_size = Vector2(0, 30)
@@ -164,6 +206,19 @@ func _build_settings_panel() -> void:
 	mute.text = "Mute (no audio yet)"
 	mute.disabled = true
 	v.add_child(mute)
+
+	v.add_child(_section_label("Updates"))
+	v.add_child(_note_label("Version %s (code %d). The game checks GitHub for updates when it starts. Updates download inside the game — no browser." % [AppVersion.VERSION_NAME, AppVersion.VERSION_CODE]))
+	_update_status = _note_label("Checking for updates…")
+	v.add_child(_update_status)
+	var check_btn := Button.new()
+	check_btn.text = "Check for Updates"
+	check_btn.custom_minimum_size = Vector2(0, 48)
+	check_btn.pressed.connect(func() -> void:
+		_manual_check = true
+		_update_status.text = "Checking…"
+		_updater.check_for_updates())
+	v.add_child(check_btn)
 
 	var back := Button.new()
 	back.text = "Back"

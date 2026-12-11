@@ -1,0 +1,15 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "mq04"
+display_name = "Meet Nara"
+description = "Find Elder Nara, last survivor of Solara, at the clearing in the north."
+objectives = [
+	{ "type": "talk", "npc": "nara" },
+]
+rewards = { "xp": 100 }
+prerequisites = ["mq01"]
+auto_start = false

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "mq01"
+display_name = "Wake Up"
+description = "Move, gather 5 Wood and 3 Stone. The island provides — if you work for it."
+objectives = [
+	{ "type": "gather", "item": "wood", "count": 5 },
+	{ "type": "gather", "item": "stone", "count": 3 },
+]
+rewards = { "xp": 50, "item": "wooden_hatchet", "item_count": 1 }
+prerequisites = []
+auto_start = true

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "mq02"
+display_name = "First Fire"
+description = "Build a Campfire and cook 2 Berries. Warmth and food keep you alive."
+objectives = [
+	{ "type": "build", "building": "campfire" },
+	{ "type": "cook", "item": "berries", "count": 2 },
+]
+rewards = { "xp": 50 }
+prerequisites = ["mq01"]
+auto_start = false

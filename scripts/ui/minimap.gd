@@ -44,4 +44,10 @@ func _draw() -> void:
 		var pp := Vector2(player.global_position.x / 32.0 * sx, player.global_position.y / 32.0 * sy)
 		draw_circle(pp, 4.0, Color(0.75, 0.22, 0.17))
 		draw_arc(pp, 5.5, 0, TAU, 16, Color(1, 1, 1), 1.5)
+	# Known NPCs (talked to): gold dots. Nara's dot appears after MQ04.
+	if map != null and "npcs" in map:
+		for n in map.npcs:
+			if n.known:
+				var np := Vector2(n.global_position.x / 32.0 * sx, n.global_position.y / 32.0 * sy)
+				draw_circle(np, 3.0, Color(1.0, 0.85, 0.3))
 	draw_rect(Rect2(0, 0, w, h), Color(1, 1, 1, 0.5), false, 2.0)

@@ -52,6 +52,13 @@ var _dead := false
 
 func _ready() -> void:
 	add_to_group("enemies")
+	# Camera & World Visibility: soft ground shadow under the enemy.
+	var sh := Sprite2D.new()
+	sh.name = "Shadow"
+	sh.texture = load("res://assets/sprites/shadow.png")
+	sh.position = Vector2(0, 14)
+	add_child(sh)
+	move_child(sh, 0)
 	var st: Dictionary = STATS.get(kind, STATS["boar"])
 	_max_hp = int(st["hp"])
 	_hp = _max_hp
@@ -218,8 +225,11 @@ func _die() -> void:
 		pk.position = global_position + Vector2(randf_range(-16, 16), randf_range(-8, 16))
 		get_parent().add_child(pk)
 	var player = get_tree().get_first_node_in_group("player")
-	if player != null and player.has_method("add_xp"):
-		player.add_xp(_xp)
+	if player != null:
+		if player.has_method("add_xp"):
+			player.add_xp(_xp)
+		if player.has_method("register_kill"):
+			player.register_kill(kind)
 	# Fade out, then free.
 	var tw := create_tween()
 	tw.tween_property(sprite, "modulate:a", 0.0, 0.4)
