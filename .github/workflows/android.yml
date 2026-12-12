@@ -22,6 +22,19 @@
 #   Do not remove or reword those two lines.
 # - After export, apksigner verifies the APK really carries the stable
 #   keystore's certificate (SHA-256 fingerprint check). Mismatch = fail.
+# - Fix 2026-12-12 (manifest merger): the previous run failed at
+#   :processStandardReleaseMainManifest with
+#   "SAXParseException: Content is not allowed in prolog" but the log
+#   never named the malformed file, and every manifest stored in the
+#   repo was verified clean by hand. Two changes: (a) the plugin AAR is
+#   now built with the SAME toolchain as the app build (AGP 8.6.1 +
+#   Gradle 8.11.1, matching android/build/config.gradle) instead of a
+#   newer AGP 8.13.2 — one toolchain, one behaviour; (b) a validation
+#   step (tools/validate_android_manifests.py) checks every manifest
+#   the merger will read BEFORE the export and fails loudly naming the
+#   exact file if any is malformed; on export failure the step prints
+#   the manifest-merger report and uploads the Gradle build logs, so
+#   the next failure always names its file. No more blind re-runs.
 #
 # Trigger: push to main. Runs only from this repo.
 
@@ -124,6 +137,15 @@ jobs:
           ls -l ../../addons/LostWorldUpdater/bin/release/
           cd ../..
 
+      # --- 4b. Validate every manifest the Gradle merger will read,
+      # BEFORE the export. If one is malformed this fails HERE naming
+      # the exact file — instead of dying later inside
+      # :processStandardReleaseMainManifest with a nameless
+      # "Content is not allowed in prolog" error.
+      - name: Validate Android manifests (fail loudly, name the file)
+        run: |
+          python3 tools/validate_android_manifests.py
+
       - name: Import project (headless)
         run: godot --headless --import
 
@@ -145,8 +167,30 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$GITHUB_WORKSPACE/release.keystore"
           export GODOT_ANDROID_KEYSTORE_RELEASE_USER="${{ secrets.KEY_ALIAS }}"
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${{ secrets.KEYSTORE_PASSWORD }}"
-          godot --headless --install-android-build-template --export-release "Android" build/lost-world-release.apk
+          godot --headless --install-android-build-template --export-release "Android" build/lost-world-release.apk || {
+            echo "EXPORT FAILED — manifest merger report:"
+            cat android/build/build/outputs/logs/manifest-merger-standard-release-report.txt 2>/dev/null || echo "(no manifest-merger report found)"
+            echo "--- merged manifest files present:"
+            find android/build/build -name "*AndroidManifest*" 2>/dev/null | head -20
+            echo "--- first bytes of each merger input:"
+            for f in android/build/AndroidManifest.xml android/build/src/release/AndroidManifest.xml; do
+              [ -f "$f" ] && { echo "== $f =="; head -c 120 "$f" | od -c | head -3; }
+            done
+            exit 1
+          }
           test -f android/.build_version && echo "Android build template installed (version: $(cat android/.build_version))"
+
+      # On ANY failure after this point, keep the Gradle build logs so
+      # the failing file can be read instead of guessed. (Runs only
+      # when an earlier step failed.)
+      - name: Upload Gradle build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-logs
+          path: |
+            android/build/build/outputs/logs/
+            android/build/build/reports/
 
       # --- 6. Prove the APK is signed with the STABLE keystore.
       # Expected SHA-256 certificate fingerprint of lostworld-release.keystore
